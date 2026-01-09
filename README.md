@@ -216,6 +216,96 @@ def foo():
 which is shared amongst all files imported by the interpreter.
 Similarly, `ic()` can later be `uninstall()`ed, too.
 
+#### Custom Aliases
+
+You can create your own global aliases for `ic()` by passing a custom name
+to `install()`. This is useful for even shorter debugging commands:
+
+```python
+from icecream import install
+
+# Create a short alias 'p' for quick debugging
+install('p')
+
+# Now you can use p() anywhere in your code
+def foo():
+    x = 3
+    p(x)  # Outputs: ic| x: 3
+```
+
+You can install multiple aliases at once by passing a list:
+
+```python
+from icecream import install
+
+# Install multiple aliases with a single call
+install(['p', 'd', 'debug'])
+```
+
+Both `install()` and `uninstall()` accept either a single string or a list of strings:
+
+```python
+from icecream import install, uninstall
+
+# Install multiple aliases
+install(['p', 'd', 'debug'])
+
+# Uninstall them all at once
+uninstall(['p', 'd', 'debug'])
+```
+
+#### Custom Debuggers
+
+You can create multiple `IceCreamDebugger` instances with different configurations
+and install them as separate aliases. This is useful for different logging levels
+or contexts:
+
+```python
+from icecream import install, IceCreamDebugger
+
+# Create debuggers for different log levels
+debug_ic = IceCreamDebugger()
+debug_ic.configureOutput(prefix='DEBUG| ')
+
+info_ic = IceCreamDebugger()
+info_ic.configureOutput(prefix='INFO| ')
+
+error_ic = IceCreamDebugger()
+error_ic.configureOutput(prefix='ERROR| ', includeContext=True)
+
+# Install each with its own alias
+install('debug', configured_ic=debug_ic)
+install('info', configured_ic=info_ic)
+install('error', configured_ic=error_ic)
+
+# Now use them based on severity
+x = 42
+debug(x)  # Outputs: DEBUG| x: 42
+info(x)   # Outputs: INFO| x: 42
+error(x)  # Outputs: ERROR| example.py:18 in foo()- x: 42
+```
+
+You can also integrate with Python's logging module:
+
+```python
+import logging
+from icecream import install, IceCreamDebugger, stderrPrint
+
+logging.basicConfig(level=logging.DEBUG)
+
+# Create a debugger that logs to the logging module
+logging_ic = IceCreamDebugger()
+logging_ic.configureOutput(
+    prefix='',
+    outputFunction=lambda s: logging.debug(s)
+)
+
+install('log', configured_ic=logging_ic)
+
+# Now log() outputs through the logging system
+log(some_variable)  # Outputs via logging.debug()
+```
+
 `ic()` can also be imported in a manner that fails gracefully if
 IceCream isn't installed, like in production environments (i.e. not
 development). To that end, this fallback import snippet may prove

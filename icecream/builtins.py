@@ -10,20 +10,33 @@
 # License: MIT
 #
 
-from typing import Optional
+from typing import List, Optional, Union
 import icecream
 
 builtins = __import__('builtins')
 
 
 def install(
-    ic: str = 'ic',
+    ic: Union[str, List[str]] = 'ic',
     configured_ic: Optional[icecream.IceCreamDebugger] = None
 ) -> None:
     if configured_ic is None:
         configured_ic = icecream.ic
-    setattr(builtins, ic, configured_ic)
+
+    if isinstance(ic, str):
+        aliases = [ic]
+    else:
+        aliases = ic
+
+    for alias in aliases:
+        setattr(builtins, alias, configured_ic)
 
 
-def uninstall(ic: str = 'ic') -> None:
-    delattr(builtins, ic)
+def uninstall(ic: Union[str, List[str]] = 'ic') -> None:
+    if isinstance(ic, str):
+        aliases = [ic]
+    else:
+        aliases = ic
+
+    for alias in aliases:
+        delattr(builtins, alias)
