@@ -380,9 +380,185 @@ foo = 'bar'
 logging.debug(ic.format(foo))
 ```
 
-❕ This is a bit clunky. Would you prefer built-in log level support in
-icecream? If so, please share your thoughts in
-[issue](https://github.com/gruns/icecream/issues/146).
+### Structured Logging with Log Levels
+
+IceCream now includes a powerful structured logging module for auditing large
+systems. It provides color-coded log levels, timestamps, custom attributes, and
+composable loggers via the `bind()` method.
+
+#### Log Levels
+
+Five severity levels are available, each with a distinct color for easy visual
+scanning:
+
+| Level      | Value | Color         | Use Case                                    |
+|------------|-------|---------------|---------------------------------------------|
+| `DEBUG`    | 10    | Cyan          | Detailed diagnostic information             |
+| `INFO`     | 20    | Green         | General operational information             |
+| `WARNING`  | 30    | Yellow        | Potential issues that don't prevent operation |
+| `ERROR`    | 40    | Red           | Errors that affect specific operations      |
+| `CRITICAL` | 50    | White on Red  | Severe errors that may crash the application |
+
+#### Basic Usage
+
+```python
+from icecream import IceCreamLogger, LogLevel
+
+logger = IceCreamLogger()
+
+logger.debug("Detailed diagnostic info")
+logger.info("Application started")
+logger.warning("Low disk space", disk_usage=95.5)
+logger.error("Failed to connect", host="localhost", port=5432)
+logger.critical("System failure", component="database")
+```
+
+Output:
+```
+2024-06-15 14:30:45.123 | DEBUG    | Detailed diagnostic info
+2024-06-15 14:30:45.124 | INFO     | Application started
+2024-06-15 14:30:45.125 | WARNING  | Low disk space [disk_usage=95.5]
+2024-06-15 14:30:45.126 | ERROR    | Failed to connect [host='localhost', port=5432]
+2024-06-15 14:30:45.127 | CRITICAL | System failure [component='database']
+```
+
+#### Filtering by Level
+
+Set a minimum level to filter out less severe messages:
+
+```python
+logger = IceCreamLogger(level=LogLevel.WARNING)
+logger.debug("Hidden")   # Not logged
+logger.info("Hidden")    # Not logged
+logger.warning("Shown")  # Logged
+logger.error("Shown")    # Logged
+
+# Change level at runtime
+logger.set_level(LogLevel.ERROR)
+```
+
+#### Composable Logging with `bind()`
+
+The `bind()` method creates child loggers with pre-bound attributes. This
+enables a currying pattern where you progressively add context, reducing
+boilerplate at call sites.
+
+```python
+from icecream import IceCreamLogger
+
+# 1. Service-level logger (bind once at startup)
+app_logger = IceCreamLogger().bind(
+    service="payment-api",
+    version="2.1.0",
+    environment="production"
+)
+
+# 2. Request-level logger (bind per request)
+def handle_request(request):
+    log = app_logger.bind(
+        request_id=request.id,
+        user_id=request.user_id
+    )
+
+    # Just pass the message - all context is pre-bound!
+    log.info("Request received")
+    log.debug("Validating input")
+    log.info("Request completed")
+
+# Output includes all bound attributes:
+# 2024-06-15 14:30:45.123 | INFO | Request received [service='payment-api', version='2.1.0', environment='production', request_id='abc123', user_id='user456']
+```
+
+#### Component-Specific Loggers
+
+Create sibling loggers for different components that share parent context:
+
+```python
+# Base service logger
+service = IceCreamLogger().bind(service="user-api", env="prod")
+
+# Component-specific loggers
+db_logger = service.bind(component="database")
+cache_logger = service.bind(component="cache")
+auth_logger = service.bind(component="auth")
+
+db_logger.info("Query executed", duration_ms=42)
+cache_logger.info("Cache hit", key="user:123")
+auth_logger.warning("Login failed", attempts=3)
+```
+
+#### Chaining Binds
+
+Chain multiple `bind()` calls for deeply nested context:
+
+```python
+base = IceCreamLogger()
+api = base.bind(layer="api")
+v2 = api.bind(version="v2")
+users = v2.bind(resource="users")
+create = users.bind(action="create")
+
+create.info("User created", user_id="new-123")
+# Output: ... [layer='api', version='v2', resource='users', action='create', user_id='new-123']
+```
+
+#### Overriding Bound Attributes
+
+Call-time attributes override bound attributes with the same key:
+
+```python
+log = IceCreamLogger().bind(env="production")
+log.info("Using staging override", env="staging")
+# Output: ... [env='staging']
+```
+
+#### Factory Pattern for Request Handling
+
+```python
+def create_request_logger(request):
+    return base_logger.bind(
+        request_id=request.id,
+        method=request.method,
+        path=request.path,
+        client_ip=request.remote_addr
+    )
+
+# In your web framework
+@app.before_request
+def before():
+    g.log = create_request_logger(request)
+
+@app.route('/users')
+def get_users():
+    g.log.info("Fetching users")  # All request context included
+    # ...
+```
+
+#### Configuration Options
+
+```python
+logger = IceCreamLogger(
+    level=LogLevel.INFO,           # Minimum level to log
+    colorize=True,                 # Enable/disable colors
+    include_timestamp=True,        # Include timestamps
+    output_function=custom_fn,     # Custom output handler
+    format_string='{level} {message}',  # Custom format
+)
+
+# Disable/enable at runtime
+logger.disable()
+logger.enable()
+```
+
+#### Using the Default Logger
+
+A pre-configured logger instance is available:
+
+```python
+from icecream import logger
+
+logger.info("Using the default logger")
+```
 
 
 ### Installation
